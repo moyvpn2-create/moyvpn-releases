@@ -20,12 +20,13 @@ function verifyAsset(data,asset) {
 async function replaceAsset(github,scope,old,file) {
  if(old?.digest===file.digest&&old?.size===file.data.length)return;
  const api=github.rest.repos;
+ const assetScope={owner:scope.owner,repo:scope.repo};
  const staged=(await api.uploadReleaseAsset({...scope,name:file.name+'.pending-'+randomUUID(),headers:{'content-type':file.type,'content-length':file.data.length},data:file.data})).data;
  if(staged.digest!==file.digest||staged.size!==file.data.length)throw new Error('Uploaded alias verification failed');
- if(old)await api.updateReleaseAsset({...scope,asset_id:old.id,name:file.name+'.previous-'+old.id});
- try{await api.updateReleaseAsset({...scope,asset_id:staged.id,name:file.name});}
- catch(error){if(old)await api.updateReleaseAsset({...scope,asset_id:old.id,name:file.name});throw error;}
- if(old){try{await api.deleteReleaseAsset({...scope,asset_id:old.id});}catch{/* Retain recoverable previous binary if cleanup fails. */}}
+ if(old)await api.updateReleaseAsset({...assetScope,asset_id:old.id,name:file.name+'.previous-'+old.id});
+ try{await api.updateReleaseAsset({...assetScope,asset_id:staged.id,name:file.name});}
+ catch(error){if(old)await api.updateReleaseAsset({...assetScope,asset_id:old.id,name:file.name});throw error;}
+ if(old){try{await api.deleteReleaseAsset({...assetScope,asset_id:old.id});}catch{/* Retain recoverable previous binary if cleanup fails. */}}
 }
 async function sync({github,context,core}) {
  const {owner,repo}=context.repo;
@@ -54,6 +55,10 @@ async function sync({github,context,core}) {
   await replaceAsset(github,{owner,repo,release_id:alias.id},old,file);
  }
  await github.rest.repos.updateRelease({owner,repo,release_id:alias.id,name:'MoyVPN Android — скачать последнюю версию',body,draft:false,prerelease:true,make_latest:'false'});
+ const finalAssets=await github.paginate(github.rest.repos.listReleaseAssets,{owner,repo,release_id:alias.id,per_page:100});
+ for(const leftover of finalAssets.filter(a=>files.some(f=>a.name.startsWith(f.name+'.pending-')||a.name.startsWith(f.name+'.previous-')))) {
+  try{await github.rest.repos.deleteReleaseAsset({owner,repo,asset_id:leftover.id});}catch{core.warning('A temporary release asset could not be removed');}
+ }
  core.info(`Android permanent download now serves ${v}; Windows latest unchanged.`);
  await core.summary.addHeading('Android download').addLink('Скачать MoyVPN для Android',`https://github.com/${REPO}/releases/download/${ALIAS}/MoyVPN-Android.apk`).addRaw(`\n\nVersion ${v}\n`).write();
 }

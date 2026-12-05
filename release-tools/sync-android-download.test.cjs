@@ -17,12 +17,13 @@ console.log('PASS numeric Android version selection, draft/Windows/incomplete ex
  const old={id:1,name:'MoyVPN-Android.apk',digest:'old',size:4};let renamed=false,deleted=false;
  const file={name:old.name,data,digest:a.digest,type:'application/octet-stream'};
  const github={rest:{repos:{uploadReleaseAsset:async()=>{throw new Error('upload failed')},updateReleaseAsset:async()=>{renamed=true},deleteReleaseAsset:async()=>{deleted=true}}}};
- await assert.rejects(replaceAsset(github,{},old,file),/upload failed/);
+ const scope={owner:'test',repo:'test',release_id:11};
+ await assert.rejects(replaceAsset(github,scope,old,file),/upload failed/);
  assert.equal(renamed,false);assert.equal(deleted,false);
  let names=[];
  github.rest.repos.uploadReleaseAsset=async()=>({data:{id:2,digest:file.digest,size:4}});
- github.rest.repos.updateReleaseAsset=async args=>{names.push(args.name);if(args.asset_id===2)throw new Error('rename failed')};
- await assert.rejects(replaceAsset(github,{},old,file),/rename failed/);
+ github.rest.repos.updateReleaseAsset=async args=>{assert.equal(args.release_id,undefined,'Asset update API refuses release_id');names.push(args.name);if(args.asset_id===2)throw new Error('rename failed')};
+ await assert.rejects(replaceAsset(github,scope,old,file),/rename failed/);
  assert.equal(names.at(-1),old.name);assert.equal(deleted,false);
  console.log('PASS failed upload preserves canonical APK and failed swap restores previous name');
 })().catch(error=>{console.error(error);process.exitCode=1});
